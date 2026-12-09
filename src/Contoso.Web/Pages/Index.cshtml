@@ -35,6 +35,10 @@ else
         @foreach (var product in Model.Products.Items)
         {
             <article class="product-card" data-product-id="@product.Id">
+                @if (product.ImageUrl is { } imageUrl)
+                {
+                    <img class="product-image" src="@imageUrl" alt="@product.Properties.ProductName" loading="lazy" />
+                }
                 <p class="eyebrow">@product.Properties.Category</p>
                 <h3><a asp-page="/Products/Details" asp-route-id="@product.Id">@product.Properties.ProductName</a></h3>
                 <p class="description">@product.Properties.Description</p>

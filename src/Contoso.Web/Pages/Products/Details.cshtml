@@ -24,6 +24,10 @@ else
 {
     <article class="product-detail" data-product-id="@product.Id">
         <div>
+            @if (product.ImageUrl is { } imageUrl)
+            {
+                <img class="product-image" src="@imageUrl" alt="@product.Properties.ProductName" />
+            }
             <p class="eyebrow">@product.Properties.Category</p>
             <h1>@product.Properties.ProductName</h1>
             <p class="lede product-description">@product.Properties.Description</p>
