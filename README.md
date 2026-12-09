@@ -58,7 +58,7 @@ index are not required for the baseline.
 - Focused tests and independent acceptance scenarios.
 - Verified local setup and instructions for connecting to the CMS.
 
-Filtering, search, images, support documents, CI, and workshop templates are
+Filtering, search, support documents, CI, and workshop templates are
 follow-up exercises, not prerequisites for this basic catalog.
 
 CMS administration, commerce, payments, customer accounts, enterprise
@@ -74,6 +74,13 @@ The website's `CatalogClient` uses `HttpClient` to call:
 
 Product fields come from `properties.productName`, `sku`, `description`, `price`,
 and `category`. The sample price is displayed as USD; there is no checkout.
+Optional `properties.productImage.url` supplies one image per catalog card and
+detail page. Relative image URLs resolve against the configured CMS URL;
+absolute HTTP(S) URLs without embedded credentials are also supported. Invalid
+image URLs follow the existing invalid-CMS-response behavior (HTTP 503).
+Images use the product name as alternative text and scale without cropping.
+Absent images or blank URLs omit the image without hiding product information.
+Galleries and browser image-download failure fallbacks are outside this scope.
 Details use Umbraco GUIDs, not names or slugs. A CMS 404 becomes a friendly website
 404. Unreachable CMS responses, timeouts, and invalid responses show an unavailable
 message with HTTP 503 rather than silently pretending the catalog is empty.
@@ -141,11 +148,19 @@ Build and run the live integration smoke check (PowerShell 7):
 
 ```powershell
 dotnet build .\src\Contoso.Web
+dotnet run --file .\scripts\Test-ProductImages.cs --configuration Release
 pwsh -File .\scripts\Test-Website.ps1
 ```
 
-The smoke check compares the actual website to the running CMS and checks
-published detail pages, the seeded unpublished draft, and a missing product.
+The package-free client check uses controlled JSON responses to cover optional
+images, URL resolution/rejection, and preservation of product fields and pagination
+queries. It does not start a service or change CMS content.
+The smoke check compares every catalog page to the running CMS, including image
+URLs and alternative text, published detail pages, pagination links and invalid
+pages, the seeded unpublished draft, and a missing product. Missing-image rendering
+is checked when the live CMS supplies such a product; client fixtures cover missing
+image data independently. These checks do not simulate CMS outages or browser
+image-download failures.
 It does not create, edit, publish, or delete CMS content.
 
 ```text

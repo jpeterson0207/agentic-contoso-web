@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Contoso.Web.Services;
 
@@ -18,7 +19,7 @@ public sealed class CatalogClient(HttpClient http)
             throw new JsonException("The CMS returned an invalid catalog response.");
         }
 
-        return page;
+        return page with { Items = page.Items.Select(WithImageUrl).ToList() };
     }
 
     public async Task<Product?> GetProductAsync(Guid id, CancellationToken cancellationToken)
@@ -37,7 +38,25 @@ public sealed class CatalogClient(HttpClient http)
             return null;
         }
 
-        return HasProductDetails(product) ? product : throw new JsonException("The CMS returned invalid product details.");
+        return HasProductDetails(product) ? WithImageUrl(product) : throw new JsonException("The CMS returned invalid product details.");
+    }
+
+    private Product WithImageUrl(Product product)
+    {
+        var url = product.Properties.ProductImage?.Url;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return product;
+        }
+
+        if (!Uri.TryCreate(http.BaseAddress, url, out var imageUri)
+            || (imageUri.Scheme != Uri.UriSchemeHttp && imageUri.Scheme != Uri.UriSchemeHttps)
+            || !string.IsNullOrEmpty(imageUri.UserInfo))
+        {
+            throw new JsonException("The CMS returned an invalid product image URL.");
+        }
+
+        return product with { ImageUrl = imageUri.AbsoluteUri };
     }
 
     private static bool HasProductDetails(Product? product) => product is { Properties: not null, ContentType: "product" }
@@ -48,6 +67,13 @@ public sealed class CatalogClient(HttpClient http)
 
 public sealed record ProductPage(int Total, List<Product> Items);
 
-public sealed record Product(Guid Id, string ContentType, ProductProperties Properties);
+public sealed record Product(Guid Id, string ContentType, ProductProperties Properties)
+{
+    [JsonIgnore]
+    public string? ImageUrl { get; init; }
+}
 
-public sealed record ProductProperties(string ProductName, string Sku, string? Description, decimal Price, string? Category);
+public sealed record ProductProperties(string ProductName, string Sku, string? Description, decimal Price, string? Category,
+    ProductImage? ProductImage = null);
+
+public sealed record ProductImage(string? Url);
