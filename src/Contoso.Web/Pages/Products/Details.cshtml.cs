@@ -9,10 +9,16 @@ namespace Contoso.Web.Pages.Products;
 public class DetailsModel(CatalogClient catalog, ILogger<DetailsModel> logger) : PageModel
 {
     public Product? Product { get; private set; }
+    public Guid ProductId { get; private set; }
     public bool CmsUnavailable { get; private set; }
+    public string? Query { get; private set; }
+    public int? PageNumber { get; private set; }
 
-    public async Task OnGetAsync(Guid id, CancellationToken cancellationToken)
+    public async Task OnGetAsync(Guid id, CancellationToken cancellationToken, string? q = null, int? pageNumber = null)
     {
+        ProductId = id;
+        Query = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        PageNumber = pageNumber;
         try
         {
             Product = await catalog.GetProductAsync(id, cancellationToken);

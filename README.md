@@ -10,7 +10,7 @@ demonstration of unattended software delivery.
 
 A deliberately small ASP.NET Core Razor Pages website targeting .NET 10. It
 calls Umbraco's published Content Delivery API on the server and renders a
-product catalog and product details. No React, npm, database, Docker, editorial
+company-overview landing page, searchable product catalog, and product details. No React, npm, database, Docker, editorial
 login, or API key is needed for the website.
 
 ## Fork and AI-assisted setup
@@ -51,6 +51,8 @@ index are not required for the baseline.
 ## Initial scope
 
 - Public product listing, paged at 12 products per page.
+- Company overview at `/`, catalog and search at `/products`, and unchanged
+  product details at `/products/{id}`.
 - Product detail pages with name, description, category, SKU, and USD price.
 - Published content only, including direct detail URLs.
 - Product counts from the CMS and previous/next navigation when needed.
@@ -58,7 +60,7 @@ index are not required for the baseline.
 - Focused tests and independent acceptance scenarios.
 - Verified local setup and instructions for connecting to the CMS.
 
-Filtering, search, support documents, CI, and workshop templates are
+Filtering, support documents, CI, and workshop templates are
 follow-up exercises, not prerequisites for this basic catalog.
 
 CMS administration, commerce, payments, customer accounts, enterprise
@@ -93,6 +95,29 @@ The CMS owns publication enforcement at its API boundary. The website must not
 use editorial credentials or draft-preview access for public content requests.
 Verify that unpublished content cannot appear through page rendering, any
 public website endpoints, or caching if introduced.
+
+### Product search
+
+The landing page and catalog offer GET search forms targeting `/products?q=...`.
+Search trims outer whitespace and matches the whole query as a literal,
+case-insensitive substring in product name, SKU, description, or category.
+It covers every published product, preserves the CMS's name ordering, and pages
+the matching results at 12 per page. Blank queries show the normal catalog;
+zero matches show an explicit HTTP 200 empty state. Invalid/out-of-range catalog
+and search pages return 404. Paging retains the query, new searches start at
+page one, and detail-page return links preserve the originating query/page.
+
+The existing API does not advertise multi-field product search. For this small
+sample, the website reads published catalog pages server-side and filters them
+in memory on each search request, without persistent caching or an index.
+The limit is 240 products, 20 CMS requests, and a ten-second overall search budget
+(the existing five-second per-request timeout also applies). Over-limit,
+incomplete/inconsistent, invalid, timed-out, or failed responses are logged and
+return HTTP 503, never partial matches or a false empty result. This is not a
+production-scale search implementation; concurrent CMS publication is not an
+atomic snapshot, and changes that leave totals/IDs unchanged may not be detected.
+The informational landing page does not depend on the CMS; catalog/search and
+detail pages retain their unavailable-CMS behavior.
 
 ## Engineering workflow
 
@@ -155,16 +180,22 @@ pwsh -File .\scripts\Test-Website.ps1
 The package-free client check uses controlled JSON responses to cover optional
 images, URL resolution/rejection, and preservation of product fields and pagination
 queries. It does not start a service or change CMS content.
-The smoke check compares every catalog page to the running CMS, including image
+The smoke check verifies the landing/search forms and compares every catalog page
+at `/products` to the running CMS, including image
 URLs and alternative text, published detail pages, pagination links and invalid
 pages, the seeded unpublished draft, and a missing product. Missing-image rendering
 is checked when the live CMS supplies such a product; client fixtures cover missing
 image data independently. These checks do not simulate CMS outages or browser
 image-download failures.
-It does not create, edit, publish, or delete CMS content.
+It also compares search results with the complete published catalog, including
+matches beyond page one, result counts/order, query-preserving paging and detail
+return links, blank/no-result searches, query encoding, and out-of-range results.
+The package-free check also covers the search scan ceiling, timeout, malformed
+and incomplete responses, and compiled landing/catalog/detail rendering.
+Neither check creates, edits, publishes, or deletes CMS content.
 
 ```text
-src\Contoso.Web\Pages\       Catalog and detail Razor pages
+src\Contoso.Web\Pages\       Landing, catalog/search, and detail Razor pages
 src\Contoso.Web\Services\    Small typed CMS client and response records
 src\Contoso.Web\wwwroot\     Local CSS only; no external frontend dependencies
 scripts\Test-Website.ps1     Live CMS-to-website smoke checks
@@ -194,7 +225,7 @@ repository. Without that setup, a `main` deployment will fail, not create hostin
 Use **this website's** deployment client ID and app name, not the CMS's.
 
 App Service supplies `Cms__BaseUrl` with the deployed CMS HTTPS address.
-Deploy the CMS before the website. The website deployment checks `/`, so a CMS
+Deploy the CMS before the website. The website deployment checks `/products`, so a CMS
 connection failure fails the smoke check rather than appearing as a healthy
 empty catalog. Deployments are serialized, but this basic setup does not offer
 zero downtime or automatic rollback.

@@ -41,6 +41,54 @@ public sealed class CatalogClient(HttpClient http)
         return HasProductDetails(product) ? WithImageUrl(product) : throw new JsonException("The CMS returned invalid product details.");
     }
 
+    public async Task<ProductPage> SearchProductsAsync(string query, int pageNumber, CancellationToken cancellationToken)
+    {
+        const int maxProducts = 240;
+        const int maxRequests = 20;
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(10));
+        var matches = new List<Product>();
+        var seen = new HashSet<Guid>();
+        int? total = null;
+        for (var request = 1; request <= maxRequests; request++)
+        {
+            budget.Token.ThrowIfCancellationRequested();
+            var page = await GetProductsAsync(request, budget.Token);
+            budget.Token.ThrowIfCancellationRequested();
+            total ??= page.Total;
+            if (page.Total != total || total > maxProducts
+                || page.Items.Count != Math.Min(PageSize, total.Value - seen.Count))
+            {
+                throw new JsonException("The CMS catalog exceeded the search limit or returned inconsistent pagination.");
+            }
+
+            foreach (var product in page.Items)
+            {
+                if (!seen.Add(product.Id))
+                {
+                    throw new JsonException("The CMS catalog repeated a product while searching.");
+                }
+
+                var properties = product.Properties;
+                if (properties.ProductName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || properties.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || properties.Description?.Contains(query, StringComparison.OrdinalIgnoreCase) == true
+                    || properties.Category?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    matches.Add(product);
+                }
+            }
+
+            if (seen.Count == total)
+            {
+                return new ProductPage(matches.Count,
+                    matches.Skip(checked((pageNumber - 1) * PageSize)).Take(PageSize).ToList());
+            }
+        }
+
+        throw new JsonException("The CMS catalog could not be completely searched within the request limit.");
+    }
+
     private Product WithImageUrl(Product product)
     {
         var url = product.Properties.ProductImage?.Url;
