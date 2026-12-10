@@ -62,7 +62,14 @@ public sealed class CatalogClient(HttpClient http)
     private static bool HasProductDetails(Product? product) => product is { Properties: not null, ContentType: "product" }
         && product.Id != Guid.Empty
         && !string.IsNullOrWhiteSpace(product.Properties.ProductName)
-        && !string.IsNullOrWhiteSpace(product.Properties.Sku);
+        && !string.IsNullOrWhiteSpace(product.Properties.Sku)
+        && HasTechnicalDetails(product.Properties.TechnicalDetails);
+
+    private static bool HasTechnicalDetails(ProductTechnicalDetails? details) => details is null
+        || details.Items is not null && details.Items.All(item =>
+            item is { Content: { ContentType: "productTechnicalDetail", Properties: { } properties } }
+            && !string.IsNullOrWhiteSpace(properties.SpecLabel)
+            && !string.IsNullOrWhiteSpace(properties.SpecValue));
 }
 
 public sealed record ProductPage(int Total, List<Product> Items);
@@ -74,6 +81,14 @@ public sealed record Product(Guid Id, string ContentType, ProductProperties Prop
 }
 
 public sealed record ProductProperties(string ProductName, string Sku, string? Description, decimal Price, string? Category,
-    ProductImage? ProductImage = null);
+    ProductImage? ProductImage = null, ProductTechnicalDetails? TechnicalDetails = null);
 
 public sealed record ProductImage(string? Url);
+
+public sealed record ProductTechnicalDetails([property: JsonRequired] List<ProductTechnicalDetail> Items);
+
+public sealed record ProductTechnicalDetail(ProductTechnicalDetailContent Content);
+
+public sealed record ProductTechnicalDetailContent(string ContentType, ProductTechnicalDetailProperties Properties);
+
+public sealed record ProductTechnicalDetailProperties(string SpecLabel, string SpecValue);

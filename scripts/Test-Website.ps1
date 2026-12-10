@@ -28,6 +28,27 @@ function Assert-ProductImage([string] $Html, $Product) {
     Assert-Website ($alt.Success -and [Net.WebUtility]::HtmlDecode($alt.Groups[1].Value) -ceq $Product.properties.productName) "Product $($Product.id) image alt text must match its product name."
 }
 
+function Assert-ProductTabs([string] $Html, $Product) {
+    foreach ($name in @('description', 'technical-details')) {
+        Assert-Website ($Html.Contains("id=`"$name-tab`"") -and $Html.Contains("aria-controls=`"$name-panel`"")) "Missing $name tab relationship."
+        Assert-Website ($Html.Contains("id=`"$name-panel`"") -and $Html.Contains("aria-labelledby=`"$name-tab`"")) "Missing $name panel relationship."
+    }
+    $description = [regex]::Match($Html, '(?s)<p class="lede product-description">(.*?)</p>')
+    Assert-Website ($description.Success -and [Net.WebUtility]::HtmlDecode($description.Groups[1].Value) -ceq [string] $Product.properties.description) 'Description differs from the published detail response.'
+    $specifications = [regex]::Match($Html, '(?s)<dl class="technical-specifications">(.*?)</dl>')
+    $rows = [regex]::Matches($specifications.Groups[1].Value, '(?s)<dt>(.*?)</dt>\s*<dd>(.*?)</dd>')
+    $expected = @($Product.properties.technicalDetails.items | Where-Object { $null -ne $_ })
+    Assert-Website ($rows.Count -eq $expected.Count) "Product $($Product.id) specification count differs from the CMS."
+    if ($expected.Count -eq 0) {
+        Assert-Website ($Html.Contains('Technical details are not available.')) 'Missing technical details must show the agreed message.'
+    }
+    for ($index = 0; $index -lt $expected.Count; $index++) {
+        $properties = $expected[$index].content.properties
+        Assert-Website ([Net.WebUtility]::HtmlDecode($rows[$index].Groups[1].Value) -ceq $properties.specLabel) 'Specification label/order differs from the CMS.'
+        Assert-Website ([Net.WebUtility]::HtmlDecode($rows[$index].Groups[2].Value) -ceq $properties.specValue) 'Specification value/order differs from the CMS.'
+    }
+}
+
 try {
     $pageNumber = 1
     $cardCount = 0
@@ -48,6 +69,8 @@ try {
             $text = [Net.WebUtility]::HtmlDecode($detail.Content)
             Assert-Website ($text.Contains($product.properties.productName) -and $text.Contains($product.properties.sku)) "Product $($product.id) details differ from the CMS."
             Assert-ProductImage $detail.Content $product
+            $publishedDetail = Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content/item/$($product.id)"
+            Assert-ProductTabs $detail.Content $publishedDetail
         }
         Assert-Website (-not $page.Content.Contains([string] $DraftId)) 'Draft leaked into the website catalog.'
         $pageCount = [Math]::Max(1, [Math]::Ceiling($catalog.total / 12))
@@ -73,7 +96,7 @@ try {
     Assert-Website ($draft.StatusCode -eq 404 -and $draft.Content.Contains('Product not found')) 'Website must not display a draft product.'
     $missing = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/products/99999999-9999-4999-8999-999999999999" -SkipHttpErrorCheck
     Assert-Website ($missing.StatusCode -eq 404 -and $missing.Content.Contains('Product not found')) 'Missing product must display a friendly 404.'
-    Write-Host "PASS: $cardCount CMS products rendered with matching images and detail pages across $pageCount catalog pages; pagination, draft and missing-product 404s verified."
+    Write-Host "PASS: $cardCount CMS products rendered with matching images, descriptions and technical-details panels across $pageCount catalog pages; pagination, draft and missing-product 404s verified."
     exit 0
 }
 catch {
