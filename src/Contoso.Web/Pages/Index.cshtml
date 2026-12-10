@@ -1,66 +1,14 @@
 @page
 @model IndexModel
 @{
-    ViewData["Title"] = "Outdoor gear catalog";
+    ViewData["Title"] = "Welcome";
 }
 
-<section class="intro" aria-labelledby="catalog-heading">
+<section class="intro" aria-labelledby="welcome-heading">
     <p class="eyebrow">Contoso Outdoors</p>
-    <h1 id="catalog-heading">A little gear.<br />A lot of outdoors.</h1>
-    <p class="lede">Explore our tents, backpacks, and sleeping bags. Simple essentials for your next adventure.</p>
+    <h1 id="welcome-heading">A little gear.<br />A lot of outdoors.</h1>
+    <p class="lede">Contoso Outdoors is a fictional outdoor-gear company. Explore tents, backpacks, sleeping bags, and other camping and hiking essentials in our sample catalog. Online ordering isn't available.</p>
+    <a class="button" asp-page="/Products/Index">Browse the catalog</a>
 </section>
 
-@if (Model.CmsUnavailable)
-{
-    <section class="notice" role="alert">
-        <h2>The catalog is temporarily unavailable</h2>
-        <p>We couldn't reach our product catalog. Please try again shortly.</p>
-        <a class="button" asp-page="/Index">Try again</a>
-    </section>
-}
-else if (Model.Products.Items.Count == 0)
-{
-    <section class="notice">
-        <h2>No products yet</h2>
-        <p>New gear will appear here when it is published. Please check back soon.</p>
-    </section>
-}
-else
-{
-    <div class="section-heading">
-        <h2>The catalog</h2>
-        <p>@Model.Products.Total @(Model.Products.Total == 1 ? "product" : "products")</p>
-    </div>
-    <div class="product-grid">
-        @foreach (var product in Model.Products.Items)
-        {
-            <article class="product-card" data-product-id="@product.Id">
-                @if (product.ImageUrl is { } imageUrl)
-                {
-                    <img class="product-image" src="@imageUrl" alt="@product.Properties.ProductName" loading="lazy" />
-                }
-                <p class="eyebrow">@product.Properties.Category</p>
-                <h3><a asp-page="/Products/Details" asp-route-id="@product.Id">@product.Properties.ProductName</a></h3>
-                <p class="description">@product.Properties.Description</p>
-                <div class="card-bottom">
-                    <span class="price">@product.Properties.Price.ToString("C", CultureInfo.GetCultureInfo("en-US"))</span>
-                    <a class="details-link" asp-page="/Products/Details" asp-route-id="@product.Id" aria-label="View @product.Properties.ProductName details">View details</a>
-                </div>
-            </article>
-        }
-    </div>
-    @if (Model.PageCount > 1)
-    {
-        <nav class="pagination" aria-label="Catalog pages">
-            @if (Model.PageNumber > 1)
-            {
-                <a asp-page="/Index" asp-route-pageNumber="@(Model.PageNumber - 1)" rel="prev">Previous</a>
-            }
-            <span>Page @Model.PageNumber of @Model.PageCount</span>
-            @if (Model.PageNumber < Model.PageCount)
-            {
-                <a asp-page="/Index" asp-route-pageNumber="@(Model.PageNumber + 1)" rel="next">Next</a>
-            }
-        </nav>
-    }
-}
+<partial name="_ProductSearch" model="string.Empty" />

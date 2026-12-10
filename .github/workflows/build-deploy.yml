@@ -76,7 +76,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or !$hostName) { throw 'Could not resolve the website hostname.' }
           for ($attempt = 0; $attempt -lt 24; $attempt++) {
             try {
-              $response = Invoke-WebRequest "https://$hostName/" -TimeoutSec 10
+              $response = Invoke-WebRequest "https://$hostName/products" -TimeoutSec 10
               if ($response.StatusCode -eq 200) { exit 0 }
             }
             catch { }

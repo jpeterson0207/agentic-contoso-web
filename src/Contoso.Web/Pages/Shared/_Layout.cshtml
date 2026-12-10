@@ -72,7 +72,10 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
         <a class="brand" asp-page="/Index" aria-label="Contoso Outdoors home">CONTOSO <span>OUTDOORS</span></a>
-        <nav aria-label="Main navigation"><a asp-page="/Index">The catalog</a></nav>
+        <nav aria-label="Main navigation">
+            <a asp-page="/Index">Home</a>
+            <a asp-page="/Products/Index">The catalog</a>
+        </nav>
     </header>
     <main id="main" class="container">@RenderBody()</main>
     <footer class="site-footer">Contoso Outdoors &middot; A fictional outdoor-gear catalog</footer>

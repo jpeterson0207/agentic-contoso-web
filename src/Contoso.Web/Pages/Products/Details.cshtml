@@ -4,13 +4,13 @@
     ViewData["Title"] = Model.Product?.Properties.ProductName ?? "Product unavailable";
 }
 
-<a class="back-link" asp-page="/Index">Back to the catalog</a>
+<a class="back-link" asp-page="/Products/Index" asp-route-q="@Model.Query" asp-route-pageNumber="@Model.PageNumber">@(Model.Query is null ? "Back to the catalog" : "Back to search results")</a>
 @if (Model.CmsUnavailable)
 {
     <section class="notice" role="alert">
         <h1>This product is temporarily unavailable</h1>
         <p>We couldn't reach our product catalog. Please try again shortly.</p>
-        <a class="button" href="@Request.Path">Try again</a>
+        <a class="button" asp-page="/Products/Details" asp-route-id="@Model.ProductId" asp-route-q="@Model.Query" asp-route-pageNumber="@Model.PageNumber">Try again</a>
     </section>
 }
 else if (Model.Product is not { } product)

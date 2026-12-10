@@ -1,0 +1,80 @@
+@page "/products"
+@model Contoso.Web.Pages.Products.CatalogModel
+@{
+    ViewData["Title"] = "Outdoor gear catalog";
+}
+
+<section class="intro" aria-labelledby="catalog-heading">
+    <p class="eyebrow">Contoso Outdoors</p>
+    <h1 id="catalog-heading">A little gear.<br />A lot of outdoors.</h1>
+    <p class="lede">Explore our tents, backpacks, and sleeping bags. Simple essentials for your next adventure.</p>
+</section>
+
+<partial name="_ProductSearch" model="Model.Query" />
+@if (Model.Query.Length > 0)
+{
+    <p class="muted">Results for "@Model.Query". <a asp-page="/Products/Index">Clear search</a></p>
+}
+
+@if (Model.CmsUnavailable)
+{
+    <section class="notice" role="alert">
+        <h2>The catalog is temporarily unavailable</h2>
+        <p>We couldn't reach our product catalog. Please try again shortly.</p>
+        <a class="button" asp-page="/Products/Index" asp-route-q="@Model.SearchQuery" asp-route-pageNumber="@Model.PageNumber">Try again</a>
+    </section>
+}
+else if (Model.Products.Items.Count == 0)
+{
+    <section class="notice">
+        @if (Model.Query.Length > 0)
+        {
+            <h2>No products found</h2>
+            <p>0 products match your search. Try another name, SKU, description, or category.</p>
+        }
+        else
+        {
+            <h2>No products yet</h2>
+            <p>New gear will appear here when it is published. Please check back soon.</p>
+        }
+    </section>
+}
+else
+{
+    <div class="section-heading">
+        <h2>@(Model.Query.Length == 0 ? "The catalog" : "Search results")</h2>
+        <p>@Model.Products.Total @(Model.Products.Total == 1 ? "product" : "products")</p>
+    </div>
+    <div class="product-grid">
+        @foreach (var product in Model.Products.Items)
+        {
+            <article class="product-card" data-product-id="@product.Id">
+                @if (product.ImageUrl is { } imageUrl)
+                {
+                    <img class="product-image" src="@imageUrl" alt="@product.Properties.ProductName" loading="lazy" />
+                }
+                <p class="eyebrow">@product.Properties.Category</p>
+                <h3><a asp-page="/Products/Details" asp-route-id="@product.Id" asp-route-q="@Model.SearchQuery" asp-route-pageNumber="@Model.PageNumber">@product.Properties.ProductName</a></h3>
+                <p class="description">@product.Properties.Description</p>
+                <div class="card-bottom">
+                    <span class="price">@product.Properties.Price.ToString("C", CultureInfo.GetCultureInfo("en-US"))</span>
+                    <a class="details-link" asp-page="/Products/Details" asp-route-id="@product.Id" asp-route-q="@Model.SearchQuery" asp-route-pageNumber="@Model.PageNumber" aria-label="View @product.Properties.ProductName details">View details</a>
+                </div>
+            </article>
+        }
+    </div>
+    @if (Model.PageCount > 1)
+    {
+        <nav class="pagination" aria-label="Catalog pages">
+            @if (Model.PageNumber > 1)
+            {
+                <a asp-page="/Products/Index" asp-route-q="@Model.SearchQuery" asp-route-pageNumber="@(Model.PageNumber - 1)" rel="prev">Previous</a>
+            }
+            <span>Page @Model.PageNumber of @Model.PageCount</span>
+            @if (Model.PageNumber < Model.PageCount)
+            {
+                <a asp-page="/Products/Index" asp-route-q="@Model.SearchQuery" asp-route-pageNumber="@(Model.PageNumber + 1)" rel="next">Next</a>
+            }
+        </nav>
+    }
+}
