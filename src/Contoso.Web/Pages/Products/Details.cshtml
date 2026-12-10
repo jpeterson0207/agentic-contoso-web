@@ -30,7 +30,33 @@ else
             }
             <p class="eyebrow">@product.Properties.Category</p>
             <h1>@product.Properties.ProductName</h1>
-            <p class="lede product-description">@product.Properties.Description</p>
+            <div class="product-tabs" data-product-tabs>
+                <div class="product-tab-list" role="tablist" aria-label="Product details" hidden>
+                    <button class="product-tab" type="button" role="tab" id="description-tab" aria-controls="description-panel" aria-selected="true">Description</button>
+                    <button class="product-tab" type="button" role="tab" id="technical-details-tab" aria-controls="technical-details-panel" aria-selected="false" tabindex="-1">Technical details</button>
+                </div>
+                <section id="description-panel" role="tabpanel" aria-labelledby="description-tab" tabindex="0">
+                    <h2>Description</h2>
+                    <p class="lede product-description">@product.Properties.Description</p>
+                </section>
+                <section id="technical-details-panel" role="tabpanel" aria-labelledby="technical-details-tab" tabindex="0">
+                    <h2>Technical details</h2>
+                    @if (product.Properties.TechnicalDetails?.Items is { Count: > 0 } specifications)
+                    {
+                        <dl class="technical-specifications">
+                            @foreach (var specification in specifications)
+                            {
+                                <dt>@specification.Content.Properties.SpecLabel</dt>
+                                <dd>@specification.Content.Properties.SpecValue</dd>
+                            }
+                        </dl>
+                    }
+                    else
+                    {
+                        <p class="muted">Technical details are not available.</p>
+                    }
+                </section>
+            </div>
         </div>
         <aside class="product-summary" aria-label="Product information">
             <p class="price">@product.Properties.Price.ToString("C", CultureInfo.GetCultureInfo("en-US")) <span class="currency">USD</span></p>
@@ -43,4 +69,37 @@ else
             <p class="muted">Browse our sample catalog. Online ordering isn't available.</p>
         </aside>
     </article>
+    <script>
+        (() => {
+            const root = document.querySelector('[data-product-tabs]');
+            const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+            const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+            const select = (index, focus = false) => {
+                tabs.forEach((tab, current) => {
+                    const selected = current === index;
+                    tab.setAttribute('aria-selected', String(selected));
+                    tab.tabIndex = selected ? 0 : -1;
+                    panels[current].hidden = !selected;
+                });
+                if (focus) tabs[index].focus();
+            };
+            tabs.forEach((tab, index) => {
+                tab.addEventListener('click', () => select(index, true));
+                tab.addEventListener('keydown', event => {
+                    let next;
+                    switch (event.key) {
+                        case 'ArrowRight': next = (index + 1) % tabs.length; break;
+                        case 'ArrowLeft': next = (index - 1 + tabs.length) % tabs.length; break;
+                        case 'Home': next = 0; break;
+                        case 'End': next = tabs.length - 1; break;
+                        default: return;
+                    }
+                    event.preventDefault();
+                    select(next, true);
+                });
+            });
+            select(0);
+            root.querySelector('[role="tablist"]').hidden = false;
+        })();
+    </script>
 }
