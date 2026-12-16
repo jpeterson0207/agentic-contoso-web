@@ -51,6 +51,8 @@ index are not required for the baseline.
 ## Initial scope
 
 - Public product listing, paged at 12 products per page.
+- Company overview at `/`, with navigation and a product search form.
+- Catalog and search results at `/catalog`, using 12 products per page.
 - Product detail pages with name, description, category, SKU, and USD price.
 - One CMS-provided primary image per catalog card and product detail page.
 - Published content only, including direct detail URLs.
@@ -59,7 +61,7 @@ index are not required for the baseline.
 - Focused tests and independent acceptance scenarios.
 - Verified local setup and instructions for connecting to the CMS.
 
-Filtering, search, galleries, support documents, CI, and workshop templates are
+Advanced filtering, galleries, support documents, CI, and workshop templates are
 follow-up exercises, not prerequisites for this basic catalog.
 
 CMS administration, commerce, payments, customer accounts, enterprise
@@ -82,6 +84,29 @@ message with HTTP 503 rather than silently pretending the catalog is empty.
 Calls are server-to-server, so no additional browser CORS configuration is needed.
 There is no website content cache: refresh after publishing CMS edits. Pages use
 normal Razor HTML encoding; product descriptions are plain text, not raw HTML.
+
+### Landing page and product search
+
+The home route `/` presents the fictional company overview without a CMS call.
+Both home and catalog search forms submit `GET /catalog?q=...`. Search matches
+the trimmed query as one case-insensitive substring in product name, SKU,
+description, or category (any field may match). It covers all published products,
+not just the 12 visible cards. There is no fuzzy or technical-specification search.
+
+For this small sample, the website reads all published product pages through
+the existing API before filtering and paging the matches. Search is bounded to
+120 products (at most ten 12-product API requests) and a 10-second overall
+retrieval deadline; the existing five-second per-request timeout also applies.
+An exceeded bound, incomplete/changing pages, invalid data, or API failure uses
+the logged HTTP 503 path, never partial results or a healthy empty result.
+This per-search linear scan has no persistent catalog copy and is not a
+production search index or a snapshot across concurrent CMS publications.
+
+Blank/whitespace queries browse the normal catalog. New submissions start at
+page 1; previous/next and detail-return links retain query and page number.
+No matches returns 200 with a reset link; invalid/out-of-range pages return 404.
+Product detail URLs remain `/products/{id:guid}`. Product fields and publication
+rules remain CMS-owned; the landing copy makes no real-world company claims.
 
 Images come from the optional `properties.productImage.url` field. Relative URLs
 are resolved against `Cms:BaseUrl`, not the website address; absolute HTTP(S)
@@ -167,6 +192,24 @@ pwsh -File .\scripts\Test-Website.ps1 -ImageFixturesOnly
 The smoke check compares the actual website to the running CMS and checks
 published detail pages, the seeded unpublished draft, and a missing product.
 It does not create, edit, publish, or delete CMS content.
+It also checks the landing page, catalog-wide search, query pagination, and
+detail-return navigation. Live search pagination checks require more than 12
+published products matching `a`, within the 120-product sample bound.
+
+Run focused search, page-rendering, failure, and retrieval-limit fixtures without
+starting services or contacting the CMS:
+
+```powershell
+dotnet run --file .\scripts\Test-CatalogSearch.cs --configuration Release
+dotnet run --file .\scripts\Test-TechnicalDetails.cs --configuration Release
+```
+
+Optionally pass the already-running CMS URL to also check the compiled catalog
+client against live published data without starting a website service:
+
+```powershell
+dotnet run --file .\scripts\Test-CatalogSearch.cs --configuration Release -- http://localhost:5000/
+```
 
 ```text
 src\Contoso.Web\Pages\       Catalog and detail Razor pages
@@ -199,7 +242,7 @@ repository. Without that setup, a `main` deployment will fail, not create hostin
 Use **this website's** deployment client ID and app name, not the CMS's.
 
 App Service supplies `Cms__BaseUrl` with the deployed CMS HTTPS address.
-Deploy the CMS before the website. The website deployment checks `/`, so a CMS
+Deploy the CMS before the website. The website deployment checks `/catalog`, so a CMS
 connection failure fails the smoke check rather than appearing as a healthy
 empty catalog. Deployments are serialized, but this basic setup does not offer
 zero downtime or automatic rollback.
