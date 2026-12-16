@@ -10,9 +10,13 @@ public class DetailsModel(CatalogClient catalog, ILogger<DetailsModel> logger) :
 {
     public Product? Product { get; private set; }
     public bool CmsUnavailable { get; private set; }
+    public string? Query { get; private set; }
+    public int? CatalogPageNumber { get; private set; }
 
-    public async Task OnGetAsync(Guid id, CancellationToken cancellationToken)
+    public async Task OnGetAsync(Guid id, CancellationToken cancellationToken, string? q = null, int? pageNumber = null)
     {
+        Query = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        CatalogPageNumber = pageNumber is >= 1 and <= int.MaxValue / CatalogClient.PageSize ? pageNumber : null;
         try
         {
             Product = await catalog.GetProductAsync(id, cancellationToken);

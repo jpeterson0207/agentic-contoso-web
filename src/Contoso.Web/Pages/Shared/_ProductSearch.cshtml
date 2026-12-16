@@ -1,0 +1,10 @@
+@model string
+
+<form class="product-search" method="get" asp-page="/Catalog" role="search">
+    <label for="product-search">Search products</label>
+    <p id="product-search-help" class="muted">Search all published products by name, SKU, description, or category.</p>
+    <div class="search-controls">
+        <input id="product-search" name="q" type="search" value="@Model" aria-describedby="product-search-help" />
+        <button class="button" type="submit">Search</button>
+    </div>
+</form>

@@ -13,6 +13,41 @@ function Assert-Website([bool] $Condition, [string] $Message) {
     if (-not $Condition) { throw $Message }
 }
 
+function Get-SearchMatches($Products, [string] $Query) {
+    $term = $Query.Trim()
+    $Products | Where-Object {
+        $properties = $_.properties
+        @($properties.productName, $properties.sku, $properties.description, $properties.category) |
+            Where-Object { $null -ne $_ -and $_.IndexOf($term, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+            Select-Object -First 1
+    }
+}
+
+function Get-WebsiteLink([string] $Markup, [string] $Marker) {
+    $anchor = [regex]::Matches($Markup, '<a\b[^>]*>') |
+        Where-Object { $_.Value.Contains($Marker) } | Select-Object -First 1
+    Assert-Website ($null -ne $anchor) "Missing navigation link: $Marker."
+    return [Net.WebUtility]::HtmlDecode([regex]::Match($anchor.Value, '\bhref="([^"]*)"').Groups[1].Value)
+}
+
+function Assert-Search($Products, [string] $Query, [int] $PageNumber = 1) {
+    $matches = @(Get-SearchMatches $Products $Query)
+    $expected = @($matches | Select-Object -Skip (($PageNumber - 1) * 12) -First 12)
+    $encoded = [uri]::EscapeDataString($Query)
+    $response = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/catalog?q=$encoded&pageNumber=$PageNumber" -SkipHttpErrorCheck
+    Assert-Website ($response.StatusCode -eq 200) "Search returned $($response.StatusCode), expected 200."
+    $ids = @([regex]::Matches($response.Content, 'data-product-id="([0-9a-f-]+)"') | ForEach-Object { $_.Groups[1].Value })
+    Assert-Website (($ids -join ',') -ceq (($expected | ForEach-Object { [string] $_.id }) -join ',')) 'Search results or order differ from all published CMS products.'
+    $inputValue = [regex]::Match($response.Content, 'name="q"[^>]*value="([^"]*)"').Groups[1].Value
+    Assert-Website ([Net.WebUtility]::HtmlDecode($inputValue) -ceq $Query.Trim()) 'Search form must retain the trimmed query.'
+    if ($matches.Count -eq 0) {
+        Assert-Website ($response.Content.Contains('No products found') -and -not $response.Content.Contains('No products yet')) 'No matches must be distinct from an empty catalog.'
+    } else {
+        Assert-Website ($response.Content -match "<p>$($matches.Count) products?</p>") 'Search total must count all matches, not just the visible page.'
+    }
+    return $response
+}
+
 function Assert-ProductImage($Product, [string] $Markup, [bool] $IsDetail) {
     $areas = [regex]::Matches($Markup, '(?s)<div class="product-image">(?<content>.*?)</div>')
     Assert-Website ($areas.Count -eq 1) "Expected one image area for $($Product.id)."
@@ -62,8 +97,13 @@ try {
         exit $LASTEXITCODE
     }
 
+    $home = Invoke-WebRequest $WebBaseUrl -SkipHttpErrorCheck
+    Assert-Website ($home.StatusCode -eq 200 -and $home.Content.Contains('Contoso Outdoors is a fictional outdoor-gear company. Explore our sample catalog of camping and hiking equipment.')) 'Home must show the approved company overview.'
+    Assert-Website ($home.Content.Contains('href="/catalog"') -and $home.Content.Contains('action="/catalog"') -and $home.Content.Contains('role="search"')) 'Landing page must link to the catalog and submit product searches there.'
+    Assert-Website (-not $home.Content.Contains('data-product-id=')) 'Home must be a landing page, not the catalog.'
     $catalog = Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content?filter=contentType:product&sort=name:asc&take=12"
-    $page = Invoke-WebRequest $WebBaseUrl -SkipHttpErrorCheck
+    $catalogUrl = "$($WebBaseUrl.TrimEnd('/'))/catalog"
+    $page = Invoke-WebRequest $catalogUrl -SkipHttpErrorCheck
     Assert-Website ($page.StatusCode -eq 200) "Catalog page returned $($page.StatusCode), expected 200."
     $cardCount = [regex]::Matches($page.Content, 'data-product-id="[0-9a-f-]+"').Count
     Assert-Website ($cardCount -eq @($catalog.items).Count) 'Website cards do not match the first CMS page.'
@@ -81,7 +121,7 @@ try {
     }
     if ($catalog.total -gt 12) {
         $secondCatalog = Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content?filter=contentType:product&sort=name:asc&skip=12&take=12"
-        $secondPage = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/?pageNumber=2" -SkipHttpErrorCheck
+        $secondPage = Invoke-WebRequest "${catalogUrl}?pageNumber=2" -SkipHttpErrorCheck
         Assert-Website ($secondPage.StatusCode -eq 200 -and $page.Content.Contains('rel="next"') -and $secondPage.Content.Contains('rel="prev"')) 'Pagination navigation changed.'
         Assert-Website ([regex]::Matches($secondPage.Content, 'data-product-id="[0-9a-f-]+"').Count -eq @($secondCatalog.items).Count) 'Second-page product count differs from the CMS.'
         foreach ($product in $secondCatalog.items) {
@@ -89,14 +129,49 @@ try {
             Assert-ProductImage $product $card.Value $false
         }
     }
+    Assert-Website ($catalog.total -le 120) 'Live search checks require a sample catalog of at most 120 products.'
+    $allProducts = @($catalog.items)
+    for ($skip = 12; $skip -lt $catalog.total; $skip += 12) {
+        $batch = if ($skip -eq 12) { $secondCatalog } else {
+            Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content?filter=contentType:product&sort=name:asc&skip=$skip&take=12"
+        }
+        Assert-Website ($batch.total -eq $catalog.total -and @($batch.items).Count -eq [Math]::Min(12, $catalog.total - $skip)) 'CMS changed during smoke-check data collection.'
+        $allProducts += @($batch.items)
+    }
+    Assert-Website ($allProducts.Count -eq $catalog.total -and $catalog.total -le 120) 'Live search checks require a complete sample catalog of at most 120 products.'
+    Assert-Website ($allProducts.Count -gt 12) 'A published product beyond page one is required to verify catalog-wide search.'
+    $beyondFirstPage = $allProducts[12]
+    $null = Assert-Search $allProducts ("  " + $beyondFirstPage.properties.productName.ToUpperInvariant() + "  ")
+    $null = Assert-Search $allProducts $beyondFirstPage.properties.sku
+    $null = Assert-Search $allProducts $beyondFirstPage.properties.category
+    $null = Assert-Search $allProducts $beyondFirstPage.properties.description
+    Assert-Website (@(Get-SearchMatches $allProducts 'a').Count -gt 12) "Sample data needs more than 12 matches for 'a' to verify search pagination."
+    $searchFirst = Assert-Search $allProducts 'a'
+    $searchSecond = Assert-Search $allProducts 'a' 2
+    Assert-Website ($searchFirst.Content.Contains('rel="next"') -and $searchSecond.Content.Contains('rel="prev"')) 'Search must retain pagination.'
+    $next = Get-WebsiteLink $searchFirst.Content 'rel="next"'
+    Assert-Website ($next -match '[?&]q=a(?:&|$)' -and $next -match '[?&]pageNumber=2(?:&|$)') 'Search pagination must retain q and pageNumber.'
+    $detailLink = Get-WebsiteLink $searchSecond.Content 'class="details-link"'
+    Assert-Website ($detailLink -match '[?&]q=a(?:&|$)' -and $detailLink -match '[?&]pageNumber=2(?:&|$)') 'Product links must retain search context.'
+    $searchDetail = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))$detailLink" -SkipHttpErrorCheck
+    $back = Get-WebsiteLink $searchDetail.Content 'class="back-link"'
+    Assert-Website ($searchDetail.StatusCode -eq 200 -and $back -match '^/catalog\?' -and $back -match '[?&]q=a(?:&|$)' -and $back -match '[?&]pageNumber=2(?:&|$)') 'Details must return to the same search page.'
+    $blank = Invoke-WebRequest "${catalogUrl}?q=%20%20" -SkipHttpErrorCheck
+    Assert-Website ($blank.StatusCode -eq 200 -and [regex]::Matches($blank.Content, 'data-product-id="[0-9a-f-]+"').Count -eq $cardCount -and -not $blank.Content.Contains('Clear search')) 'Whitespace search must browse the unfiltered catalog.'
+    $null = Assert-Search $allProducts ([guid]::NewGuid().ToString())
+    foreach ($suffix in @('?pageNumber=0', '?pageNumber=invalid', '?q=a&pageNumber=2147483647', '?q=a&pageNumber=999')) {
+        $invalid = Invoke-WebRequest "$catalogUrl$suffix" -SkipHttpErrorCheck
+        Assert-Website ($invalid.StatusCode -eq 404) "Invalid catalog/search page $suffix must return 404."
+    }
     $cmsDraft = Invoke-WebRequest "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content/item/$DraftId" -SkipHttpErrorCheck
     Assert-Website ($cmsDraft.StatusCode -eq 404) 'Draft fixture is no longer unpublished in the CMS.'
     $draft = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/products/$DraftId" -SkipHttpErrorCheck
     Assert-Website ($draft.StatusCode -eq 404 -and $draft.Content.Contains('Product not found')) 'Website must not display a draft product.'
     Assert-Website (-not $page.Content.Contains([string] $DraftId)) 'Draft leaked into the website catalog.'
+    Assert-Website (-not $searchFirst.Content.Contains([string] $DraftId) -and -not $searchSecond.Content.Contains([string] $DraftId)) 'Draft leaked into website search.'
     $missing = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/products/99999999-9999-4999-8999-999999999999" -SkipHttpErrorCheck
     Assert-Website ($missing.StatusCode -eq 404 -and $missing.Content.Contains('Product not found')) 'Missing product must display a friendly 404.'
-    Write-Host "PASS: $cardCount CMS products rendered with matching descriptions, technical details and primary images; pagination preserved; draft and missing products return 404."
+    Write-Host "PASS: landing/navigation, all-published-product search and return context; $cardCount CMS products rendered with matching descriptions, technical details and primary images; catalog/search pagination preserved; draft, missing and invalid pages return 404."
     exit 0
 }
 catch {

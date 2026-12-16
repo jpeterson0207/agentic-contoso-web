@@ -6,6 +6,48 @@ namespace Contoso.Web.Services;
 public sealed class CatalogClient(HttpClient http)
 {
     public const int PageSize = 12;
+    private const int SearchProductLimit = 120;
+
+    public async Task<ProductPage> SearchProductsAsync(string query, int pageNumber, CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(10));
+
+        var firstPage = await GetProductsAsync(1, budget.Token);
+        if (firstPage.Total > SearchProductLimit)
+        {
+            throw new JsonException("The published catalog exceeds the sample search limit of 120 products.");
+        }
+
+        var products = new List<Product>(firstPage.Total);
+        var ids = new HashSet<Guid>();
+        var pageCount = Math.Max(1, (firstPage.Total + PageSize - 1) / PageSize);
+        for (var number = 1; number <= pageCount; number++)
+        {
+            var page = number == 1 ? firstPage : await GetProductsAsync(number, budget.Token);
+            if (page.Total != firstPage.Total
+                || page.Items.Count != Math.Min(PageSize, firstPage.Total - products.Count)
+                || page.Items.Any(product => !ids.Add(product.Id)))
+            {
+                throw new JsonException("The CMS returned an incomplete or changing catalog during search.");
+            }
+
+            products.AddRange(page.Items);
+        }
+
+        budget.Token.ThrowIfCancellationRequested();
+        var term = query.Trim();
+        var matches = products.Where(product =>
+        {
+            var properties = product.Properties;
+            return properties.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || properties.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || properties.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) == true
+                || properties.Category?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+        }).ToList();
+
+        return new ProductPage(matches.Count, matches.Skip(checked((pageNumber - 1) * PageSize)).Take(PageSize).ToList());
+    }
 
     public async Task<ProductPage> GetProductsAsync(int pageNumber, CancellationToken cancellationToken)
     {

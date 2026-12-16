@@ -4,7 +4,7 @@
     ViewData["Title"] = Model.Product?.Properties.ProductName ?? "Product unavailable";
 }
 
-<a class="back-link" asp-page="/Index">Back to the catalog</a>
+<a class="back-link" asp-page="/Catalog" asp-route-q="@Model.Query" asp-route-pageNumber="@Model.CatalogPageNumber">Back to the catalog</a>
 @if (Model.CmsUnavailable)
 {
     <section class="notice" role="alert">

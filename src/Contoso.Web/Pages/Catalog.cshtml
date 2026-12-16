@@ -1,0 +1,87 @@
+@page "/catalog"
+@model CatalogModel
+@{
+    ViewData["Title"] = "Outdoor gear catalog";
+}
+
+<section class="intro" aria-labelledby="catalog-heading">
+    <p class="eyebrow">Contoso Outdoors</p>
+    <h1 id="catalog-heading">The catalog</h1>
+    <p class="lede">Browse our published products or search by name, SKU, description, or category.</p>
+    <partial name="_ProductSearch" model="@(Model.Query ?? string.Empty)" />
+    @if (Model.Query is not null)
+    {
+        <a asp-page="/Catalog">Clear search</a>
+    }
+</section>
+
+@if (Model.CmsUnavailable)
+{
+    <section class="notice" role="alert">
+        <h2>The catalog is temporarily unavailable</h2>
+        <p>We couldn't reach our product catalog. Please try again shortly.</p>
+        <a class="button" asp-page="/Catalog" asp-route-q="@Model.Query" asp-route-pageNumber="@Model.PageNumber">Try again</a>
+    </section>
+}
+else if (Model.Products.Items.Count == 0)
+{
+    <section class="notice">
+        @if (Model.Query is not null)
+        {
+            <h2>No products found</h2>
+            <p>No published products match &ldquo;@Model.Query&rdquo;. Try another search or <a asp-page="/Catalog">browse the catalog</a>.</p>
+        }
+        else
+        {
+            <h2>No products yet</h2>
+            <p>New gear will appear here when it is published. Please check back soon.</p>
+        }
+    </section>
+}
+else
+{
+    <div class="section-heading">
+        <h2>@(Model.Query is null ? "All products" : $"Results for \u201c{Model.Query}\u201d")</h2>
+        <p>@Model.Products.Total @(Model.Products.Total == 1 ? "product" : "products")</p>
+    </div>
+    <div class="product-grid">
+        @foreach (var product in Model.Products.Items)
+        {
+            <article class="product-card" data-product-id="@product.Id">
+                <div class="product-image">
+                    @if (product.Properties.ProductImage is { Url: { } imageUrl })
+                    {
+                        <img src="@imageUrl" alt="" loading="lazy"
+                             onerror="this.hidden = true; this.nextElementSibling.hidden = false;" />
+                        <span hidden>Image unavailable</span>
+                    }
+                    else
+                    {
+                        <span>Image unavailable</span>
+                    }
+                </div>
+                <p class="eyebrow">@product.Properties.Category</p>
+                <h3><a asp-page="/Products/Details" asp-route-id="@product.Id" asp-route-q="@Model.Query" asp-route-pageNumber="@Model.PageNumber">@product.Properties.ProductName</a></h3>
+                <p class="description">@product.Properties.Description</p>
+                <div class="card-bottom">
+                    <span class="price">@product.Properties.Price.ToString("C", CultureInfo.GetCultureInfo("en-US"))</span>
+                    <a class="details-link" asp-page="/Products/Details" asp-route-id="@product.Id" asp-route-q="@Model.Query" asp-route-pageNumber="@Model.PageNumber" aria-label="View @product.Properties.ProductName details">View details</a>
+                </div>
+            </article>
+        }
+    </div>
+    @if (Model.PageCount > 1)
+    {
+        <nav class="pagination" aria-label="Catalog pages">
+            @if (Model.PageNumber > 1)
+            {
+                <a asp-page="/Catalog" asp-route-q="@Model.Query" asp-route-pageNumber="@(Model.PageNumber - 1)" rel="prev">Previous</a>
+            }
+            <span>Page @Model.PageNumber of @Model.PageCount</span>
+            @if (Model.PageNumber < Model.PageCount)
+            {
+                <a asp-page="/Catalog" asp-route-q="@Model.Query" asp-route-pageNumber="@(Model.PageNumber + 1)" rel="next">Next</a>
+            }
+        </nav>
+    }
+}
