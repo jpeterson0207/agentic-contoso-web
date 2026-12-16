@@ -52,13 +52,14 @@ index are not required for the baseline.
 
 - Public product listing, paged at 12 products per page.
 - Product detail pages with name, description, category, SKU, and USD price.
+- One CMS-provided primary image per catalog card and product detail page.
 - Published content only, including direct detail URLs.
 - Product counts from the CMS and previous/next navigation when needed.
 - Clear empty, missing-content, and API-failure states.
 - Focused tests and independent acceptance scenarios.
 - Verified local setup and instructions for connecting to the CMS.
 
-Filtering, search, images, support documents, CI, and workshop templates are
+Filtering, search, galleries, support documents, CI, and workshop templates are
 follow-up exercises, not prerequisites for this basic catalog.
 
 CMS administration, commerce, payments, customer accounts, enterprise
@@ -81,6 +82,17 @@ message with HTTP 503 rather than silently pretending the catalog is empty.
 Calls are server-to-server, so no additional browser CORS configuration is needed.
 There is no website content cache: refresh after publishing CMS edits. Pages use
 normal Razor HTML encoding; product descriptions are plain text, not raw HTML.
+
+Images come from the optional `properties.productImage.url` field. Relative URLs
+are resolved against `Cms:BaseUrl`, not the website address; absolute HTTP(S)
+URLs without credentials are also supported. Invalid image URLs use the existing
+logged HTTP 503 path for invalid CMS data.
+Images are not links and fit inside square, responsive areas without cropping.
+Cards use empty alternative text because adjacent text identifies the product;
+detail images use the product name. Missing images reserve the same space with
+"Image unavailable". A small inline error handler shows that message if loading
+fails (with JavaScript disabled, the browser's image/alternative-text behavior
+applies). No gallery or image proxy is added.
 
 The CMS owns publication enforcement at its API boundary. The website must not
 use editorial credentials or draft-preview access for public content requests.
@@ -142,6 +154,14 @@ Build and run the live integration smoke check (PowerShell 7):
 ```powershell
 dotnet build .\src\Contoso.Web
 pwsh -File .\scripts\Test-Website.ps1
+```
+
+After a Release build, run optional-image and URL-resolution fixtures without
+starting services or contacting the CMS:
+
+```powershell
+dotnet build .\src\Contoso.Web --configuration Release
+pwsh -File .\scripts\Test-Website.ps1 -ImageFixturesOnly
 ```
 
 The smoke check compares the actual website to the running CMS and checks
