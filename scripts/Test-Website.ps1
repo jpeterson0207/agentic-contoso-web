@@ -3,7 +3,8 @@
 param(
     [string] $WebBaseUrl = 'http://localhost:5100',
     [string] $CmsBaseUrl = 'http://localhost:5000',
-    [guid] $DraftId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    [guid] $DraftId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    [switch] $ImageFixturesOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,7 +13,31 @@ function Assert-Website([bool] $Condition, [string] $Message) {
     if (-not $Condition) { throw $Message }
 }
 
+function Assert-ProductImage($Product, [string] $Markup, [bool] $IsDetail) {
+    $areas = [regex]::Matches($Markup, '(?s)<div class="product-image">(?<content>.*?)</div>')
+    Assert-Website ($areas.Count -eq 1) "Expected one image area for $($Product.id)."
+    $images = [regex]::Matches($areas[0].Groups['content'].Value, '<img\b[^>]*>')
+    if ([string]::IsNullOrWhiteSpace($Product.properties.productImage.url)) {
+        Assert-Website ($images.Count -eq 0 -and $areas[0].Value.Contains('Image unavailable')) 'Missing image must have a text fallback without an img request.'
+        return
+    }
+
+    Assert-Website ($images.Count -eq 1) "Expected one primary image for $($Product.id)."
+    $source = [regex]::Match($images[0].Value, '\bsrc="([^"]*)"').Groups[1].Value
+    $alt = [regex]::Match($images[0].Value, '\balt="([^"]*)"')
+    $expected = [uri]::new([uri] "$($CmsBaseUrl.TrimEnd('/'))/", [string] $Product.properties.productImage.url)
+    Assert-Website ([Net.WebUtility]::HtmlDecode($source) -eq $expected.AbsoluteUri) 'Image URL must resolve against the CMS address.'
+    $expectedAlt = if ($IsDetail) { [string] $Product.properties.productName } else { '' }
+    Assert-Website ($alt.Success -and [Net.WebUtility]::HtmlDecode($alt.Groups[1].Value) -ceq $expectedAlt) 'Image alternative text does not follow the contextual policy.'
+    Assert-Website ($images[0].Value.Contains('onerror=') -and $areas[0].Value.Contains('<span hidden>Image unavailable</span>')) 'Images must provide a load-failure fallback.'
+}
+
 try {
+    if ($ImageFixturesOnly) {
+        dotnet run --file (Join-Path $PSScriptRoot 'Test-ProductImages.cs') --configuration Release
+        exit $LASTEXITCODE
+    }
+
     $catalog = Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content?filter=contentType:product&sort=name:asc&take=12"
     $page = Invoke-WebRequest $WebBaseUrl -SkipHttpErrorCheck
     Assert-Website ($page.StatusCode -eq 200) "Catalog page returned $($page.StatusCode), expected 200."
@@ -20,10 +45,24 @@ try {
     Assert-Website ($cardCount -eq @($catalog.items).Count) 'Website cards do not match the first CMS page.'
     foreach ($product in $catalog.items) {
         Assert-Website ($page.Content.Contains([string] $product.id)) "Missing catalog item $($product.id)."
+        $card = [regex]::Match($page.Content, "(?s)<article\b[^>]*data-product-id=`"$($product.id)`"[^>]*>.*?</article>")
+        Assert-ProductImage $product $card.Value $false
         $detail = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/products/$($product.id)" -SkipHttpErrorCheck
         Assert-Website ($detail.StatusCode -eq 200) "Product $($product.id) returned $($detail.StatusCode)."
         $text = [Net.WebUtility]::HtmlDecode($detail.Content)
         Assert-Website ($text.Contains($product.properties.productName) -and $text.Contains($product.properties.sku)) "Product $($product.id) details differ from the CMS."
+        $cmsDetail = Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content/item/$($product.id)"
+        Assert-ProductImage $cmsDetail $detail.Content $true
+    }
+    if ($catalog.total -gt 12) {
+        $secondCatalog = Invoke-RestMethod "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content?filter=contentType:product&sort=name:asc&skip=12&take=12"
+        $secondPage = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/?pageNumber=2" -SkipHttpErrorCheck
+        Assert-Website ($secondPage.StatusCode -eq 200 -and $page.Content.Contains('rel="next"') -and $secondPage.Content.Contains('rel="prev"')) 'Pagination navigation changed.'
+        Assert-Website ([regex]::Matches($secondPage.Content, 'data-product-id="[0-9a-f-]+"').Count -eq @($secondCatalog.items).Count) 'Second-page product count differs from the CMS.'
+        foreach ($product in $secondCatalog.items) {
+            $card = [regex]::Match($secondPage.Content, "(?s)<article\b[^>]*data-product-id=`"$($product.id)`"[^>]*>.*?</article>")
+            Assert-ProductImage $product $card.Value $false
+        }
     }
     $cmsDraft = Invoke-WebRequest "$($CmsBaseUrl.TrimEnd('/'))/umbraco/delivery/api/v2/content/item/$DraftId" -SkipHttpErrorCheck
     Assert-Website ($cmsDraft.StatusCode -eq 404) 'Draft fixture is no longer unpublished in the CMS.'
@@ -32,7 +71,7 @@ try {
     Assert-Website (-not $page.Content.Contains([string] $DraftId)) 'Draft leaked into the website catalog.'
     $missing = Invoke-WebRequest "$($WebBaseUrl.TrimEnd('/'))/products/99999999-9999-4999-8999-999999999999" -SkipHttpErrorCheck
     Assert-Website ($missing.StatusCode -eq 404 -and $missing.Content.Contains('Product not found')) 'Missing product must display a friendly 404.'
-    Write-Host "PASS: $cardCount CMS products rendered with matching detail pages; draft and missing products return 404."
+    Write-Host "PASS: $cardCount CMS products rendered with matching detail pages and primary images; pagination preserved; draft and missing products return 404."
     exit 0
 }
 catch {

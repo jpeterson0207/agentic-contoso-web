@@ -26,6 +26,18 @@ else
         <div>
             <p class="eyebrow">@product.Properties.Category</p>
             <h1>@product.Properties.ProductName</h1>
+            <div class="product-image">
+                @if (product.Properties.ProductImage is { Url: { } imageUrl })
+                {
+                    <img src="@imageUrl" alt="@product.Properties.ProductName"
+                         onerror="this.hidden = true; this.nextElementSibling.hidden = false;" />
+                    <span hidden>Image unavailable</span>
+                }
+                else
+                {
+                    <span>Image unavailable</span>
+                }
+            </div>
             <p class="lede product-description">@product.Properties.Description</p>
         </div>
         <aside class="product-summary" aria-label="Product information">
