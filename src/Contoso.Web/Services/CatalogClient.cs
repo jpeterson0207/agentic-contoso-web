@@ -69,6 +69,22 @@ public sealed record ProductPage(int Total, List<Product> Items);
 public sealed record Product(Guid Id, string ContentType, ProductProperties Properties);
 
 public sealed record ProductProperties(string ProductName, string Sku, string? Description, decimal Price, string? Category,
-    ProductImage? ProductImage = null);
+    ProductImage? ProductImage = null, ProductTechnicalDetails? TechnicalDetails = null)
+{
+    public IEnumerable<ProductTechnicalDetailProperties> TechnicalDetailRows =>
+        TechnicalDetails?.Items?
+            .Select(item => item?.Content?.Properties)
+            .OfType<ProductTechnicalDetailProperties>()
+            .Where(properties => !string.IsNullOrWhiteSpace(properties.SpecLabel)
+                && !string.IsNullOrWhiteSpace(properties.SpecValue)) ?? [];
+}
 
 public sealed record ProductImage(string? Url);
+
+public sealed record ProductTechnicalDetails(List<ProductTechnicalDetailItem?>? Items);
+
+public sealed record ProductTechnicalDetailItem(ProductTechnicalDetailContent? Content);
+
+public sealed record ProductTechnicalDetailContent(ProductTechnicalDetailProperties? Properties);
+
+public sealed record ProductTechnicalDetailProperties(string? SpecLabel, string? SpecValue);

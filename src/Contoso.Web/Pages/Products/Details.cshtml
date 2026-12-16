@@ -22,6 +22,7 @@ else if (Model.Product is not { } product)
 }
 else
 {
+    var technicalDetails = product.Properties.TechnicalDetailRows.ToList();
     <article class="product-detail" data-product-id="@product.Id">
         <div>
             <p class="eyebrow">@product.Properties.Category</p>
@@ -38,7 +39,37 @@ else
                     <span>Image unavailable</span>
                 }
             </div>
-            <p class="lede product-description">@product.Properties.Description</p>
+            <div class="product-tabs" data-product-tabs>
+                <div class="product-tab-list" data-product-tab-list hidden>
+                    <button id="product-description-tab" type="button" aria-controls="product-description-panel">Description</button>
+                    <button id="product-technical-details-tab" type="button" aria-controls="product-technical-details-panel">Technical details</button>
+                </div>
+                <section id="product-description-panel" class="product-panel" aria-labelledby="product-description-heading">
+                    <h2 id="product-description-heading" class="product-panel-heading">Description</h2>
+                    <p class="lede product-description">@(string.IsNullOrWhiteSpace(product.Properties.Description)
+                        ? "Description is not available for this product."
+                        : product.Properties.Description)</p>
+                </section>
+                <section id="product-technical-details-panel" class="product-panel" aria-labelledby="product-technical-details-heading">
+                    <h2 id="product-technical-details-heading" class="product-panel-heading">Technical details</h2>
+                    @if (technicalDetails.Count == 0)
+                    {
+                        <p class="muted">Technical details are not available for this product.</p>
+                    }
+                    else
+                    {
+                        <dl class="technical-details">
+                            @foreach (var detail in technicalDetails)
+                            {
+                                <div class="technical-detail-row">
+                                    <dt>@detail.SpecLabel</dt>
+                                    <dd>@detail.SpecValue</dd>
+                                </div>
+                            }
+                        </dl>
+                    }
+                </section>
+            </div>
         </div>
         <aside class="product-summary" aria-label="Product information">
             <p class="price">@product.Properties.Price.ToString("C", CultureInfo.GetCultureInfo("en-US")) <span class="currency">USD</span></p>
@@ -51,4 +82,5 @@ else
             <p class="muted">Browse our sample catalog. Online ordering isn't available.</p>
         </aside>
     </article>
+    <script src="~/js/product-tabs.js" asp-append-version="true" defer></script>
 }
